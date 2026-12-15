@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isco-3311
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.securitiesbrokeragepractice.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isco-3311")
+  (:iri-base "https://itonami.cloud/ns/securities-brokerage-practice#")
+
+  (class :securities-brokerage-practice/TradeConfirmation
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/tradeIdentifier :securities-brokerage-practice/securitySymbol :securities-brokerage-practice/settlementDate :securities-brokerage-practice/executionPrice :securities-brokerage-practice/quantity :securities-brokerage-practice/isSettled])
+    (:invariant "An actor run must traverse :intake -> :advise -> :govern -> :decide before reaching :commit or :hold; no state transition may skip the :gove")
+    (:meaning "State-graph actor orchestrating the brokerage pipeline from intake through advise, govern, decide, and commit or hold."))
+
+  (class :securities-brokerage-practice/DisclosureRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/disclosureType :securities-brokerage-practice/filingDate :securities-brokerage-practice/reviewStatus :securities-brokerage-practice/isArchived])
+    (:invariant "The advisor must produce a recommendation before the governor evaluates any policy; no governor decision may precede advisor output.")
+    (:meaning "Advisory component that evaluates trade confirmations and produces recommendations before the governor gate."))
+
+  (class :securities-brokerage-practice/BrokerageActorRun
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/currentState :securities-brokerage-practice/startedAt :securities-brokerage-practice/completedAt :securities-brokerage-practice/isEscalated :securities-brokerage-practice/isHardHold])
+    (:invariant "A hard-severity policy violation must always result in :hold; no actor run may bypass a hard hold regardless of prior :ok? evaluation.")
+    (:meaning "Independent governance component that enforces policy rules and gates actor decisions with advisory, warning, and hard severity levels."))
+
+  (class :securities-brokerage-practice/GovernorPolicy
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/policyName :securities-brokerage-practice/severity :securities-brokerage-practice/isActive :securities-brokerage-practice/lastModifiedAt])
+    (:invariant "Every committed trade confirmation must have a corresponding archival document with a verified integrity hash before the record is marked no")
+    (:meaning "Persistent storage layer for brokerage records, trade confirmations, and disclosure archives."))
+
+  (class :securities-brokerage-practice/ArchivalDocument
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/documentHash :securities-brokerage-practice/retentionUntil :securities-brokerage-practice/archiveLocation :securities-brokerage-practice/isRetrievable])
+    (:invariant "Rendered HTML must only include records whose governor review status is :approved or :escalated; pending or rejected records must be exclude")
+    (:meaning "Rendering component that produces HTML output for the operator console and disclosure reports."))
+
+  (class :securities-brokerage-practice/PracticeIdentity
+    (:extends [:kotoba/Resource])
+    (:implements [:securities-brokerage-practice/DomainGovernedArtifact])
+    (:primary-key :securities-brokerage-practice/entityId)
+    (:required [:securities-brokerage-practice/entityId :securities-brokerage-practice/registrationNumber :securities-brokerage-practice/iscoCode :securities-brokerage-practice/licenseExpiry :securities-brokerage-practice/isVerified])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "The verified identity record for the independent brokerage practice, used for authentication and regulatory registration."))
+
+  (relation :securities-brokerage-practice/tradeConfirmationBelongsToRun
+    (:from :securities-brokerage-practice/TradeConfirmation)
+    (:to :securities-brokerage-practice/BrokerageActorRun)
+    (:foreign-key :securities-brokerage-practice/entityId))
+
+  (relation :securities-brokerage-practice/disclosureRecordGovernedByPolicy
+    (:from :securities-brokerage-practice/DisclosureRecord)
+    (:to :securities-brokerage-practice/GovernorPolicy)
+    (:foreign-key :securities-brokerage-practice/entityId))
+
+  (relation :securities-brokerage-practice/actorRunProducesDisclosure
+    (:from :securities-brokerage-practice/BrokerageActorRun)
+    (:to :securities-brokerage-practice/DisclosureRecord)
+    (:foreign-key :securities-brokerage-practice/entityId))
+
+  (relation :securities-brokerage-practice/archivalDocumentArchivesTrade
+    (:from :securities-brokerage-practice/ArchivalDocument)
+    (:to :securities-brokerage-practice/TradeConfirmation)
+    (:foreign-key :securities-brokerage-practice/entityId))
+
+  (relation :securities-brokerage-practice/practiceIdentityAuthorizesRun
+    (:from :securities-brokerage-practice/PracticeIdentity)
+    (:to :securities-brokerage-practice/BrokerageActorRun)
+    (:foreign-key :securities-brokerage-practice/entityId))
+
+  (action :securities-brokerage-practice/commit-trade-confirmation
+    (:target :securities-brokerage-practice/TradeConfirmation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Commits a trade confirmation record after the actor pipeline reaches the :commit state with :ok? predicate satisfied."))
+
+  (action :securities-brokerage-practice/escalate-disclosure-review
+    (:target :securities-brokerage-practice/DisclosureRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Escalates a disclosure record for human-in-the-loop approval when the governor triggers :request-approval."))
+
+  (action :securities-brokerage-practice/hold-actor-run
+    (:target :securities-brokerage-practice/BrokerageActorRun)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Places an actor run on hard hold when the governor evaluates :hard? predicate and halts the pipeline."))
+
+  (action :securities-brokerage-practice/activate-governor-policy
+    (:target :securities-brokerage-practice/GovernorPolicy)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Activates a governor policy rule to begin enforcing compliance constraints on actor runs."))
+
+  (action :securities-brokerage-practice/archive-document
+    (:target :securities-brokerage-practice/ArchivalDocument)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Moves a document into the secure archival robot storage with integrity hash verification."))
+
+  (action :securities-brokerage-practice/verify-practice-identity
+    (:target :securities-brokerage-practice/PracticeIdentity)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Verifies the practice identity record against regulatory registration and license status."))
+
+)
